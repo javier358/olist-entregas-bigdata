@@ -1,0 +1,22 @@
+# Datos: el dataset de Olist se descarga de Kaggle (no se sube al repositorio)
+data/
+*.csv
+*.parquet
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+dist/
+*.egg-info/
+
+# Entorno y editores
+.venv/
+venv/
+.vscode/
+.idea/
+
+# Archivos generados pesados
+dashboard/*.html
+!dashboard/README.md
