@@ -1,0 +1,29 @@
+# Integración continua: en cada push o pull request se revisa el estilo del código y se corren
+# las pruebas automáticas con Spark. Si algo falla, GitHub marca el cambio en rojo.
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+      - name: Revisar estilo (flake8)
+        run: flake8 .
+      - name: Pruebas automáticas (pytest + Spark local)
+        run: pytest -v
