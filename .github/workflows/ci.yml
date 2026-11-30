@@ -1,5 +1,5 @@
-# Integración continua: en cada push o pull request se revisa el estilo del código y se corren
-# las pruebas automáticas con Spark. Si algo falla, GitHub marca el cambio en rojo.
+# Integraci??n continua: en cada push o pull request se revisa el estilo del c??digo y se corren
+# las pruebas autom??ticas con Spark. Si algo falla, GitHub marca el cambio en rojo.
 name: CI
 
 on:
@@ -24,6 +24,6 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements-dev.txt
       - name: Revisar estilo (flake8)
-        run: flake8 src tests scripts dashboard
-      - name: Pruebas automáticas (pytest + Spark local)
+        run: flake8 .
+      - name: Pruebas autom??ticas (pytest + Spark local)
         run: pytest -v
