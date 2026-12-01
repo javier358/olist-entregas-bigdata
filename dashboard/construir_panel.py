@@ -1,4 +1,4 @@
-"""Panel de posventa: lee los resultados desde MongoDB y arma una página web interactiva.
+"""Panel de posventa (Puntual): lee los resultados desde MongoDB y arma una página web interactiva.
 
     python dashboard/construir_panel.py            -> dashboard/panel_posventa.html
 
@@ -14,20 +14,23 @@ from pathlib import Path
 import plotly.graph_objects as go
 from pymongo import MongoClient
 
+import marca
+from marca import AZUL, AMARILLO, SEMAFORO, TEXTO_SUAVE
+
 URI = os.getenv("OLIST_MONGO_URI", "mongodb://127.0.0.1:27017/?replicaSet=rs0")
 BASE = os.getenv("OLIST_MONGO_DB", "olist_aa4")
 SALIDA = Path(__file__).with_name("panel_posventa.html")
-AZUL, AMARILLO, GRIS = "#0B1F4B", "#FFC93C", "#B7C2D9"
-SEMAFORO = {"verde": "#2E9E5B", "ambar": "#F2A93B", "rojo": "#D64545", "en_camino": "#4A5A80", "sin_entrega": GRIS}
 
 
 def n(x, d=0):
     return f"{x:,.{d}f}".replace(",", " ").replace(".", ",")
 
 
-def estilo(fig, titulo, alto=380):
-    fig.update_layout(title=titulo, height=alto, margin=dict(l=50, r=20, t=60, b=40), template="simple_white",
-                      font=dict(family="Arial", size=13, color=AZUL), title_font=dict(size=16), separators=", ")
+def estilo(fig, alto=340):
+    fig.update_layout(height=alto, margin=dict(l=50, r=20, t=16, b=40), template="simple_white",
+                      font=dict(family="Segoe UI, Arial", size=13, color=AZUL), separators=", ",
+                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+    fig.update_yaxes(showgrid=True, gridcolor="#EDF0F6")
     return fig
 
 
@@ -43,7 +46,7 @@ def datos(bd):
         {"$bucket": {"groupBy": "$entrega.dias_atraso", "boundaries": [0, 1, 4, 8, 10000],
                      "output": {"pedidos": {"$sum": 1}, "calificacion": {"$avg": "$resena.puntaje"}}}}]))
     filtro = {"ejecucion_id": eid, "tipo": "riesgo_de_atraso", "nivel": "alto"}
-    alertas = list(bd["alertas_posventa"].find(filtro, {"_id": 0}).sort("probabilidad", -1).limit(15))
+    alertas = list(bd["alertas_posventa"].find(filtro, {"_id": 0}).sort("probabilidad", -1).limit(12))
     rojos = list(bd["alertas_posventa"].aggregate([
         {"$match": {"ejecucion_id": eid, "tipo": "entregado_con_atraso"}},
         {"$group": {"_id": "$estado_cliente", "pedidos": {"$sum": 1}}}, {"$sort": {"pedidos": -1}}, {"$limit": 10}]))
@@ -61,43 +64,49 @@ def graficos(ejecucion, ind, tramos, rojos):
                           text=[n(e["porcentaje_a_tiempo"], 1) for e in estados], textposition="outside",
                           hovertemplate="%{x}: %{y:.1f} % a tiempo<extra></extra>"))
     f1.update_yaxes(range=[70, 100], title="% a tiempo")
-    estilo(f1, "% de pedidos a tiempo en los 15 estados con más ventas (amarillo: menos de 90 %)")
+    estilo(f1)
 
     meses = sorted([m for m in por["mes"] if m["pedidos"] >= 100], key=lambda m: m["grupo"])
     f2 = go.Figure(go.Scatter(x=[m["grupo"] for m in meses], y=[m["porcentaje_a_tiempo"] for m in meses],
-                              mode="lines+markers", line=dict(color=AZUL, width=3),
-                              marker=dict(color=AMARILLO, size=8),
+                              mode="lines+markers", line=dict(color=AZUL, width=3), fill="tozeroy",
+                              fillcolor="rgba(255,201,60,0.15)", marker=dict(color=AMARILLO, size=8),
                               hovertemplate="%{x}: %{y:.1f} %<extra></extra>"))
-    f2.update_yaxes(title="% a tiempo")
-    estilo(f2, "Puntualidad mes a mes (se ven las caídas de noviembre 2017 y febrero-marzo 2018)")
+    f2.update_yaxes(title="% a tiempo", range=[70, 100])
+    estilo(f2)
 
-    etiquetas = {0: "0 días", 1: "1 a 3", 4: "4 a 7", 8: "8 o más"}
+    etiquetas = {0: "A tiempo", 1: "1 a 3 días", 4: "4 a 7 días", 8: "8 o más"}
     f3 = go.Figure(go.Bar(x=[etiquetas.get(t["_id"], str(t["_id"])) for t in tramos],
-                          y=[round(t["calificacion"], 2) for t in tramos], marker_color=AZUL,
-                          text=[n(t["calificacion"], 1) for t in tramos], textposition="outside",
+                          y=[round(t["calificacion"], 2) for t in tramos],
+                          marker_color=[SEMAFORO["verde"], SEMAFORO["ambar"], SEMAFORO["ambar"], SEMAFORO["rojo"]],
+                          text=[n(t["calificacion"], 1) + " ★" for t in tramos], textposition="outside",
                           customdata=[t["pedidos"] for t in tramos],
-                          hovertemplate="%{x} días de atraso: %{y:.2f} estrellas "
-                                        "(%{customdata} pedidos)<extra></extra>"))
-    f3.update_yaxes(range=[0, 5], title="estrellas (1 a 5)")
-    f3.update_xaxes(title="días de atraso")
-    estilo(f3, "Calificación promedio según días de atraso (consulta de agregación en MongoDB)")
+                          hovertemplate="%{x}: %{y:.2f} estrellas (%{customdata} pedidos)<extra></extra>"))
+    f3.update_yaxes(range=[0, 5.4], title="estrellas (1 a 5)")
+    estilo(f3)
 
     sem = ejecucion["semaforo"]
     orden = ["verde", "ambar", "rojo", "en_camino", "sin_entrega"]
     f4 = go.Figure(go.Pie(labels=["A tiempo", "1 a 7 días tarde", "8+ días tarde", "En camino", "Sin entrega"],
-                          values=[sem.get(k, 0) for k in orden], hole=0.55,
-                          marker=dict(colors=[SEMAFORO[k] for k in orden]), sort=False))
-    estilo(f4, "Semáforo de posventa (todos los pedidos)")
+                          values=[sem.get(k, 0) for k in orden], hole=0.62,
+                          marker=dict(colors=[SEMAFORO[k] for k in orden], line=dict(color="#fff", width=2)),
+                          sort=False))
+    estilo(f4)
 
     rojos = rojos[::-1]
     f5 = go.Figure(go.Bar(y=[r["_id"] for r in rojos], x=[r["pedidos"] for r in rojos], orientation="h",
-                          marker_color=SEMAFORO["rojo"], text=[r["pedidos"] for r in rojos], textposition="outside"))
-    estilo(f5, "Clientes a contactar: pedidos con 8+ días de atraso, por estado")
+                          marker_color=SEMAFORO["rojo"], text=[r["pedidos"] for r in rojos], textposition="outside",
+                          hovertemplate="%{y}: %{x} clientes<extra></extra>"))
+    estilo(f5, 360)
     return f1, f2, f3, f4, f5
 
 
-def tarjeta(valor, texto):
-    return f'<div class="tarjeta"><div class="valor">{valor}</div><div class="texto">{texto}</div></div>'
+def tarjeta(valor, texto, color, detalle=""):
+    return (f'<div class="tarjeta kpi" style="border-top:4px solid {color}"><div class="texto">{texto}</div>'
+            f'<div class="valor">{valor}</div><div class="detalle">{detalle}</div></div>')
+
+
+def caja(titulo, ayuda, contenido):
+    return f'<section class="caja"><h3>{titulo}</h3><p class="ayuda">{ayuda}</p>{contenido}</section>'
 
 
 def construir():
@@ -106,51 +115,73 @@ def construir():
     general = next(i for i in ind if i["dimension"] == "general")
     m = ejecucion["modelo"]
     figs = graficos(ejecucion, ind, tramos, rojos)
-    piezas = [f.to_html(full_html=False, include_plotlyjs=(k == 0), config={"displaylogo": False})
-              for k, f in enumerate(figs)]
+    g = [f.to_html(full_html=False, include_plotlyjs=(k == 0), config={"displaylogo": False, "responsive": True})
+         for k, f in enumerate(figs)]
     filas = "".join(
-        f"<tr><td>{html.escape(a['id_pedido'][:12])}…</td><td>{a['estado_cliente']}</td>"
-        f"<td>{html.escape(str(a.get('categoria_principal') or '-'))}</td>"
-        f"<td>{a['fecha_prometida']:%d/%m/%Y}</td><td><b>{n(100 * a['probabilidad'])} %</b></td></tr>"
+        f"<tr><td class='codigo'>{html.escape(a['id_pedido'][:10])}…</td><td>{a['estado_cliente']}</td>"
+        f"<td>{html.escape(str(a.get('categoria_principal') or '-').replace('_', ' '))}</td>"
+        f"<td>{a['fecha_prometida']:%d/%m/%Y}</td>"
+        f"<td><span class='chip alto'>{n(100 * a['probabilidad'])} %</span></td></tr>"
         for a in alertas)
     tarjetas = "".join([
-        tarjeta(n(ejecucion["pedidos"]), "pedidos procesados"),
-        tarjeta(f"{n(general['porcentaje_a_tiempo'], 1)} %", "entregados a tiempo"),
-        tarjeta(n(general["puntaje_promedio"], 2), "estrellas en promedio"),
-        tarjeta(n(conteo.get("entregado_con_atraso|alto", 0)), "clientes a contactar (8+ días tarde)"),
-        tarjeta(n(conteo.get("riesgo_de_atraso|alto", 0)), "pedidos en camino con riesgo alto"),
+        tarjeta(n(ejecucion["pedidos"]), "Pedidos analizados", AZUL, "7 archivos unidos en MongoDB"),
+        tarjeta(f"{n(general['porcentaje_a_tiempo'], 1)} %", "Entregados a tiempo", SEMAFORO["verde"],
+                "meta de la tienda: 90 %"),
+        tarjeta(n(general["puntaje_promedio"], 2) + " ★", "Calificación promedio", AMARILLO, "de 1 a 5 estrellas"),
+        tarjeta(n(conteo.get("entregado_con_atraso|alto", 0)), "Clientes para llamar hoy", SEMAFORO["rojo"],
+                "recibieron 8 o más días tarde"),
+        tarjeta(n(conteo.get("riesgo_de_atraso|alto", 0)), "Pedidos en camino en riesgo", SEMAFORO["ambar"],
+                "vigilar antes de que se atrasen"),
     ])
+    nota_modelo = (f"Riesgo estimado con Spark MLlib. En la prueba con pedidos de 2018, entre los que el modelo marcó "
+                   f"como más riesgosos se atrasó el {n(m['precision_top10'], 1)} %, frente al "
+                   f"{n(m['tasa_atraso_prueba'], 1)} % del total: sirve para priorizar, no para adivinar.")
+    tabla_riesgo = ("<table><tr><th>Pedido</th><th>Estado</th><th>Categoría</th><th>Prometido</th><th>Riesgo</th></tr>"
+                    + filas + "</table><p class='nota'>" + nota_modelo + "</p>")
+    secciones = [
+        caja("Puntualidad por estado",
+             "Los 15 estados con más ventas. En amarillo, los que no llegan a la meta del 90 %.", g[0]),
+        caja("Puntualidad mes a mes",
+             "Se ven las caídas de noviembre de 2017 (Black Friday) y de febrero y marzo de 2018.", g[1]),
+        caja("Cómo afecta el atraso a la calificación",
+             "Consulta de agregación en MongoDB sobre los pedidos con reseña.", g[2]),
+        caja("Semáforo de posventa", "Todos los pedidos según cuánto se atrasaron.", g[3]),
+        caja("Clientes para llamar, por estado",
+             "Pedidos entregados con 8 o más días de atraso (lista de Diego).", g[4]),
+        caja("Pedidos en camino con más riesgo",
+             "Para vigilar primero, ordenados por la probabilidad de atraso.", tabla_riesgo),
+    ]
+    cajas = "\n".join(f'<div class="fila">{secciones[i]}{secciones[i + 1]}</div>' for i in range(0, 6, 2))
     pagina = f"""<!doctype html><html lang="es"><head><meta charset="utf-8">
-<title>Panel de posventa - Grupo 2</title>
-<style>
-body{{font-family:Arial,sans-serif;margin:0;background:#F4F6FA;color:{AZUL}}}
-header{{background:{AZUL};color:white;padding:22px 32px}} header h1{{margin:0;font-size:26px}}
-header p{{margin:6px 0 0;color:{GRIS}}} main{{padding:20px 32px}}
-.tarjetas{{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:18px}}
-.tarjeta{{background:white;border-radius:10px;padding:16px;box-shadow:0 1px 3px #0002}}
-.valor{{font-size:30px;font-weight:bold}} .texto{{font-size:13px;color:#4A5A80}}
-.fila{{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}}
-.caja{{background:white;border-radius:10px;padding:8px;box-shadow:0 1px 3px #0002}}
-table{{border-collapse:collapse;width:100%;font-size:14px}}
-th,td{{padding:7px 10px;border-bottom:1px solid #E5E7EB;text-align:left}}
-th{{background:{AZUL};color:white}} .nota{{font-size:12px;color:#4A5A80;margin-top:6px}}
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{marca.NOMBRE} · Resumen de entregas y posventa</title>
+<link rel="icon" href="{marca.FAVICON}">
+<style>{marca.CSS_BASE}
+.tarjetas{{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:18px}}
+.kpi{{padding:16px 18px}} .kpi .texto{{font-size:13px;font-weight:600;color:{TEXTO_SUAVE}}}
+.kpi .valor{{font-size:32px;font-weight:800;margin:4px 0}} .kpi .detalle{{font-size:12px;color:{TEXTO_SUAVE}}}
+.fila{{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}}
+.caja{{padding:18px 18px 8px}} .caja h3{{margin:0;font-size:17px}}
+.ayuda{{margin:4px 0 6px;font-size:13px;color:{TEXTO_SUAVE}}}
+table{{border-collapse:collapse;width:100%;font-size:14px;margin-top:6px}}
+th,td{{padding:8px 10px;border-bottom:1px solid #EDF0F6;text-align:left}}
+th{{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:{TEXTO_SUAVE};background:#F7F8FC}}
+.codigo{{font-family:Consolas,monospace;font-size:13px}}
+.chip.alto{{background:#FDE8E8;color:{SEMAFORO['rojo']}}}
+.nota{{font-size:12px;color:{TEXTO_SUAVE};margin:10px 0 8px}}
+@media(max-width:1100px){{.tarjetas{{grid-template-columns:repeat(2,1fr)}}.fila{{grid-template-columns:1fr}}}}
 </style></head><body>
-<header><h1>Panel de posventa · entregas a tiempo y clientes en riesgo</h1>
-<p>Grupo 2 – CERTUS · Datos públicos de Olist · Ejecución {html.escape(ejecucion['_id'])} ·
-{ejecucion['fecha']:%d/%m/%Y %H:%M} (UTC) · Fuente: MongoDB, base {BASE}</p></header>
+{marca.barra("panel")}
+<header class="portada"><h1>Resumen de entregas y posventa</h1>
+<p>Para Rosa (logística) y Diego (atención al cliente) · Actualizado desde MongoDB con la ejecución
+{html.escape(ejecucion['_id'])} del {ejecucion['fecha']:%d/%m/%Y %H:%M} (UTC)</p></header>
 <main>
 <div class="tarjetas">{tarjetas}</div>
-<div class="fila"><div class="caja">{piezas[0]}</div><div class="caja">{piezas[1]}</div></div>
-<div class="fila"><div class="caja">{piezas[2]}</div><div class="caja">{piezas[3]}</div></div>
-<div class="fila"><div class="caja">{piezas[4]}</div>
-<div class="caja"><h3>Pedidos en camino con mayor riesgo de atraso (para vigilar primero)</h3>
-<table><tr><th>Pedido</th><th>Estado</th><th>Categoría</th><th>Fecha prometida</th><th>Riesgo</th></tr>{filas}</table>
-<p class="nota">Riesgo calculado con Spark MLlib. En la prueba con pedidos de 2018, de los pedidos que el modelo
-marcó como más riesgosos se atrasó el {n(m['precision_top10'], 1)} %, frente al {n(m['tasa_atraso_prueba'], 1)} %
-del total: sirve para priorizar, no para adivinar. Las fechas son de 2016 a 2018 porque Olist publicó datos
-históricos; en una tienda real esta lista se actualizaría cada día.</p></div></div>
-<p class="nota">Generado el {datetime.now():%d/%m/%Y %H:%M} con dashboard/construir_panel.py</p>
-</main></body></html>"""
+{cajas}
+</main>
+<footer class="pie"><span><b>{marca.NOMBRE}</b> · {marca.EQUIPO}</span>
+<span>Datos públicos de Olist (2016-2018) · Generado el {datetime.now():%d/%m/%Y %H:%M}</span></footer>
+</body></html>"""
     SALIDA.write_text(pagina, encoding="utf-8")
     print(f"Panel guardado en {SALIDA} ({SALIDA.stat().st_size // 1024} KB)")
 
