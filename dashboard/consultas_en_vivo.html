@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{NOMBRE}} · Consultas en vivo</title>
+<link rel="icon" href="{{FAVICON}}">
+<script src="/plotly.js"></script>
+<style>{{CSS_BASE}}
+.rejilla{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;align-items:start}
+#resultado{min-width:0;overflow-x:auto}
+.lateral{position:sticky;top:86px;display:flex;flex-direction:column;gap:14px}
+.caja{padding:18px}
+.caja h2{margin:0 0 10px;font-size:15px;text-transform:uppercase;letter-spacing:.5px;color:{{SUAVE}}}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+select,input{width:100%;padding:9px 10px;border:1px solid #d5dbe8;border-radius:9px;font:inherit;font-size:14px;
+ color:{{AZUL}};background:#fff}
+select:focus,input:focus{outline:2px solid {{AMARILLO}};border-color:{{AMARILLO}}}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.filtro{display:none} .filtro.ver{display:block}
+.check{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;margin-top:12px}
+.check input{width:auto}
+.lista button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid #e6e9f2;
+ background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:7px;font:inherit;font-size:14px;font-weight:600;
+ color:{{AZUL}};cursor:pointer}
+.lista button:hover{border-color:{{AMARILLO}}} .lista button.activo{background:{{AZUL}};color:#fff;border-color:{{AZUL}}}
+.lista .num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:{{AMARILLO}};
+ color:{{AZUL}};font-size:12px;font-weight:800;flex:none}
+.correr{width:100%;margin-top:14px;padding:12px;border:0;border-radius:10px;background:{{AMARILLO}};color:{{AZUL}};
+ font:inherit;font-weight:800;font-size:15px;cursor:pointer;box-shadow:0 3px 10px #ffc93c55}
+.correr:hover{filter:brightness(.97)}
+.cabeza{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.cabeza h2{font-size:21px;text-transform:none;letter-spacing:0;color:{{AZUL}};margin:0}
+.cabeza p{margin:4px 0 0;color:{{SUAVE}};font-size:14px}
+.meta{white-space:nowrap;font-size:13px;color:{{SUAVE}};background:#F3F5FA;padding:6px 10px;border-radius:8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0 4px}
+.kpi{border:1px solid #e6e9f2;border-radius:12px;padding:12px 14px}
+.kpi small{display:block;color:{{SUAVE}};font-weight:600;font-size:12px}
+.kpi b{font-size:26px}
+#grafico{min-height:0}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px}
+th,td{padding:8px 10px;border-bottom:1px solid #EDF0F6;text-align:left}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:{{SUAVE}};background:#F7F8FC}
+td.n,th.n{text-align:right}
+.enlace{font-family:Consolas,monospace;font-size:13px;color:{{AZUL}};text-decoration:underline dotted;cursor:pointer;
+ background:none;border:0;padding:0}
+.chip.verde{background:#E3F4EA;color:{{VERDE}}} .chip.ambar{background:#FDF1DE;color:#B9741A}
+.chip.rojo{background:#FDE8E8;color:{{ROJO}}} .chip.gris{background:#EEF1F7;color:{{SUAVE}}}
+.boton{border:1px solid {{AZUL}};background:#fff;color:{{AZUL}};border-radius:8px;padding:5px 10px;font:inherit;
+ font-size:13px;font-weight:700;cursor:pointer} .boton.hecho{background:{{VERDE}};border-color:{{VERDE}};color:#fff}
+.consulta{margin-top:16px;border-radius:12px;overflow:hidden;border:1px solid #1e2b4d}
+.consulta summary{cursor:pointer;background:{{AZUL}};color:#fff;padding:10px 14px;font-size:13px;font-weight:700}
+.consulta pre{margin:0;background:#0f1730;color:#d7e0f5;padding:14px;font-size:12.5px;overflow:auto;max-height:320px}
+.progreso{height:10px;background:#EEF1F7;border-radius:6px;overflow:hidden;margin-top:8px}
+.progreso div{height:100%;background:{{VERDE}}}
+.boleta{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.aviso{padding:12px 14px;border-radius:10px;background:#FDE8E8;color:{{ROJO}};font-weight:600;margin-top:12px}
+.vacio{color:{{SUAVE}};padding:18px 0}
+#toast{position:fixed;right:24px;bottom:24px;max-width:460px;background:{{AZUL}};color:#fff;border-radius:12px;
+ padding:14px 16px;box-shadow:0 8px 30px #0005;font-size:13px;display:none}
+#toast pre{white-space:pre-wrap;color:#d7e0f5;margin:8px 0 0;font-size:12px}
+@media(max-width:1000px){.rejilla{grid-template-columns:1fr}.lateral{position:static}.boleta{grid-template-columns:1fr 1fr}}
+</style></head><body>
+{{BARRA}}
+<header class="portada"><h1>Consultas en vivo</h1>
+<p id="subtitulo">Cada botón le pregunta a MongoDB en este momento. Conectando…</p></header>
+<main><div class="rejilla">
+<aside class="lateral">
+ <section class="caja lista"><h2>¿Qué quieres saber?</h2>
+  <button data-c="resumen"><span class="num">1</span>Resumen con filtros</button>
+  <button data-c="por_estado"><span class="num">2</span>Puntualidad por estado</button>
+  <button data-c="por_mes"><span class="num">3</span>Puntualidad mes a mes</button>
+  <button data-c="categorias"><span class="num">4</span>Categorías que más se atrasan</button>
+  <button data-c="atrasados"><span class="num">5</span>Pedidos más atrasados</button>
+  <button data-c="llamar"><span class="num">6</span>Clientes para llamar</button>
+  <button data-c="riesgo"><span class="num">7</span>Pedidos en camino en riesgo</button>
+  <button data-c="pedido"><span class="num">8</span>Buscar un pedido</button>
+ </section>
+ <section class="caja"><h2>Filtros</h2>
+  <div class="filtro" data-usa="resumen por_estado por_mes categorias atrasados llamar riesgo">
+   <label for="estado">Estado del cliente</label><select id="estado"><option value="">Todos</option></select></div>
+  <div class="filtro dos" data-usa="resumen por_estado por_mes categorias atrasados">
+   <div><label for="desde">Desde</label><input type="month" id="desde"></div>
+   <div><label for="hasta">Hasta</label><input type="month" id="hasta"></div></div>
+  <div class="filtro" data-usa="por_estado"><label for="orden">Ordenar por</label>
+   <select id="orden"><option value="pedidos">Más pedidos</option><option value="peor">Peor puntualidad</option>
+   <option value="mejor">Mejor puntualidad</option><option value="estrellas">Menos estrellas</option></select></div>
+  <div class="filtro" data-usa="atrasados"><label for="min_dias">Días mínimos de atraso</label>
+   <input type="number" id="min_dias" value="8" min="1" max="200"></div>
+  <div class="filtro" data-usa="riesgo"><label for="min_prob">Riesgo mínimo: <span id="ver_prob">10</span> %</label>
+   <input type="range" id="min_prob" value="10" min="0" max="60" step="1"></div>
+  <div class="filtro" data-usa="atrasados llamar riesgo"><label for="limite">Cuántos mostrar</label>
+   <select id="limite"><option>10</option><option selected>20</option><option>50</option><option>100</option></select></div>
+  <div class="filtro" data-usa="llamar"><label class="check"><input type="checkbox" id="pendientes">
+   Solo los que faltan llamar</label></div>
+  <div class="filtro" data-usa="pedido"><label for="id">Código del pedido</label>
+   <input id="id" placeholder="32 caracteres, ej. 000229ec398224ef6ca0657da4fc703e" spellcheck="false"></div>
+  <button class="correr" id="correr">Consultar en MongoDB</button>
+ </section>
+</aside>
+<section class="caja" id="resultado"><div class="vacio">Elige una consulta.</div></section>
+</div></main>
+<footer class="pie"><span><b>{{NOMBRE}}</b> · {{EQUIPO}}</span><span id="pie_datos">Datos públicos de Olist (2016-2018)</span></footer>
+<div id="toast"></div>
+<script>
+const COLORES = {azul: "{{AZUL}}", amarillo: "{{AMARILLO}}", rojo: "{{ROJO}}", verde: "{{VERDE}}", ambar: "{{AMBAR}}"};
+const INFO = {
+  resumen: ["Resumen con filtros", "Cuenta los pedidos que cumplen los filtros y calcula la puntualidad, las estrellas y el dinero, en el momento."],
+  por_estado: ["Puntualidad por estado", "Agrupa los pedidos por el estado del cliente. En amarillo, los que no llegan a la meta del 90 %."],
+  por_mes: ["Puntualidad mes a mes", "Agrupa los pedidos por mes de compra. Útil para ver campañas como el Black Friday."],
+  categorias: ["Categorías que más se atrasan", "Separa cada pedido en sus artículos y agrupa por categoría (con al menos 50 artículos)."],
+  atrasados: ["Pedidos más atrasados", "Busca los pedidos con más días de atraso. Toca un código para ver el pedido completo."],
+  llamar: ["Clientes para llamar", "La lista de Diego: pedidos entregados con 8 o más días de atraso. Al marcar «llamado» se guarda en MongoDB."],
+  riesgo: ["Pedidos en camino en riesgo", "Pedidos que todavía no llegan, ordenados por la probabilidad de atraso que calculó el modelo de Spark MLlib."],
+  pedido: ["Buscar un pedido", "Trae el documento completo del pedido: como una boleta, con sus artículos y pagos adentro."],
+};
+let actual = "resumen";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const num = (x, d = 0) => {
+  if (x == null || isNaN(x)) return "–";
+  const [ent, dec] = Number(x).toFixed(d).split(".");
+  return ent.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (dec ? "," + dec : "");
+};
+const pct = x => x == null ? "–" : num(100 * x, 1) + " %";
+const ESTADO_PEDIDO = {delivered: "entregado", shipped: "enviado", canceled: "cancelado", invoiced: "facturado",
+  processing: "en preparación", approved: "aprobado", created: "creado", unavailable: "no disponible"};
+const PAGO = {credit_card: "tarjeta de crédito", debit_card: "tarjeta de débito", boleto: "boleto bancario",
+  voucher: "vale", not_defined: "sin definir"};
+const nombreCat = c => esc(String(c || "-").replace(/_/g, " "));
+const chipSem = s => {
+  const t = {verde: ["verde", "A tiempo"], ambar: ["ambar", "1 a 7 días tarde"], rojo: ["rojo", "8+ días tarde"],
+             en_camino: ["gris", "En camino"], sin_entrega: ["gris", "Sin entrega"]}[s] || ["gris", s || "-"];
+  return `<span class="chip ${t[0]}">${esc(t[1])}</span>`;
+};
+const enlacePedido = id => `<button class="enlace" data-pedido="${esc(id)}">${esc(String(id).slice(0, 12))}…</button>`;
+
+function parametros() {
+  const p = new URLSearchParams();
+  for (const k of ["estado", "desde", "hasta", "orden", "min_dias", "min_prob", "limite", "id"]) {
+    const el = $("#" + k);
+    const f = el.closest(".filtro");
+    if (f && f.classList.contains("ver") && el.value) p.set(k, el.value.trim());
+  }
+  if (actual === "llamar" && $("#pendientes").checked) p.set("pendientes", "1");
+  return p;
+}
+
+function elegir(c) {
+  actual = c;
+  document.querySelectorAll(".lista button").forEach(b => b.classList.toggle("activo", b.dataset.c === c));
+  document.querySelectorAll(".filtro").forEach(f => f.classList.toggle("ver", f.dataset.usa.split(" ").includes(c)));
+}
+
+function grafico(trazas, layout = {}) {
+  const div = document.createElement("div");
+  div.id = "grafico";
+  $("#resultado").insertBefore(div, $("#tabla"));
+  Plotly.newPlot(div, trazas, Object.assign({height: 330, margin: {l: 50, r: 20, t: 10, b: 50}, separators: ", ",
+    font: {family: "Segoe UI, Arial", color: COLORES.azul}, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    yaxis: {gridcolor: "#EDF0F6"}}, layout), {displaylogo: false, responsive: true});
+}
+
+function bloqueConsulta(r) {
+  return `<details class="consulta" open><summary>Consulta enviada a MongoDB · ${r.n} documento(s) · ${num(r.ms, 1)} ms</summary>
+    <pre>${esc(r.consulta)}</pre></details>`;
+}
+
+function tabla(cols, filas) {
+  if (!filas.length) return `<div class="vacio">No hay resultados con esos filtros.</div>`;
+  return `<table><tr>${cols.map(c => `<th class="${c[2] || ""}">${c[0]}</th>`).join("")}</tr>` +
+    filas.map(f => `<tr>${cols.map(c => `<td class="${c[2] || ""}">${c[1](f)}</td>`).join("")}</tr>`).join("") + "</table>";
+}
+
+function pintar(c, r) {
+  const [titulo, ayuda] = INFO[c];
+  let kpis = "", cuerpo = "", graf = null;
+  const F = r.filas;
+  if (c === "resumen") {
+    const d = F[0] || {};
+    kpis = [["Pedidos", num(d.pedidos)], ["A tiempo", pct(d.a_tiempo)], ["Estrellas", num(d.estrellas, 2) + " ★"],
+            ["Atraso promedio", num(d.atraso_promedio, 1) + " días"], ["Clientes para llamar", num(d.rojos)],
+            ["Ventas", "R$ " + num(d.importe)]];
+  } else if (c === "por_estado") {
+    graf = [[{type: "bar", x: F.map(f => f._id), y: F.map(f => 100 * f.a_tiempo),
+      marker: {color: F.map(f => f.a_tiempo < 0.9 ? COLORES.amarillo : COLORES.azul)},
+      hovertemplate: "%{x}: %{y:.1f} % a tiempo<extra></extra>"}], {yaxis: {title: "% a tiempo", range: [60, 100], gridcolor: "#EDF0F6"}}];
+    cuerpo = tabla([["Estado", f => `<b>${esc(f._id)}</b>`], ["Pedidos", f => num(f.pedidos), "n"],
+      ["A tiempo", f => pct(f.a_tiempo), "n"], ["Estrellas", f => num(f.estrellas, 2), "n"],
+      ["Atraso prom.", f => num(f.atraso_promedio, 1) + " d", "n"]], F);
+  } else if (c === "por_mes") {
+    graf = [[{type: "scatter", mode: "lines+markers", x: F.map(f => f._id), y: F.map(f => 100 * f.a_tiempo),
+      line: {color: COLORES.azul, width: 3}, marker: {color: COLORES.amarillo, size: 8}, fill: "tozeroy",
+      fillcolor: "rgba(255,201,60,0.15)", hovertemplate: "%{x}: %{y:.1f} %<extra></extra>"}],
+      {yaxis: {title: "% a tiempo", range: [50, 100], gridcolor: "#EDF0F6"}}];
+    cuerpo = tabla([["Mes", f => esc(f._id)], ["Pedidos", f => num(f.pedidos), "n"], ["A tiempo", f => pct(f.a_tiempo), "n"],
+      ["Estrellas", f => num(f.estrellas, 2), "n"]], F);
+  } else if (c === "categorias") {
+    const inv = [...F].reverse();
+    graf = [[{type: "bar", orientation: "h", y: inv.map(f => String(f._id).replace(/_/g, " ")), x: inv.map(f => 100 * f.a_tiempo),
+      marker: {color: COLORES.ambar}, hovertemplate: "%{y}: %{x:.1f} % a tiempo<extra></extra>"}],
+      {margin: {l: 190, r: 20, t: 10, b: 40}, xaxis: {title: "% a tiempo", range: [70, 100]}}];
+    cuerpo = tabla([["Categoría", f => nombreCat(f._id)], ["Artículos", f => num(f.articulos), "n"],
+      ["A tiempo", f => pct(f.a_tiempo), "n"], ["Precio prom.", f => "R$ " + num(f.precio_promedio, 2), "n"],
+      ["Flete prom.", f => "R$ " + num(f.flete_promedio, 2), "n"]], F);
+  } else if (c === "atrasados") {
+    cuerpo = tabla([["Pedido", f => enlacePedido(f._id)], ["Estado", f => esc(f.cliente?.estado)],
+      ["Compra", f => esc(f.fecha_compra)], ["Prometido", f => esc(f.entrega?.fecha_prometida)],
+      ["Entregado", f => esc(f.entrega?.fecha_entrega)], ["Atraso", f => `<b>${num(f.entrega?.dias_atraso)} días</b>`, "n"],
+      ["Estrellas", f => num(f.resena?.puntaje), "n"]], F);
+  } else if (c === "llamar") {
+    const p = r.total ? r.llamados / r.total : 0;
+    kpis = [["Clientes en la lista", num(r.total)], ["Ya llamados", num(r.llamados)], ["Faltan", num(r.total - r.llamados)]];
+    cuerpo = `<div class="progreso"><div style="width:${100 * p}%"></div></div>` +
+      tabla([["Pedido", f => enlacePedido(f.id_pedido)], ["Estado", f => esc(f.estado_cliente)],
+        ["Categoría", f => nombreCat(f.categoria_principal)], ["Prometido", f => esc(f.fecha_prometida)],
+        ["Atraso", f => `<span class="chip rojo">${num(f.dias_atraso)} días</span>`, "n"],
+        ["Acción", f => `<button class="boton ${f.contactado ? "hecho" : ""}" data-llamar="${esc(f.id_pedido)}"
+           data-valor="${f.contactado ? 0 : 1}">${f.contactado ? "✓ Llamado" : "Marcar llamado"}</button>`]], F);
+  } else if (c === "riesgo") {
+    graf = [[{type: "bar", x: F.map(f => String(f.id_pedido).slice(0, 8)), y: F.map(f => 100 * f.probabilidad),
+      marker: {color: COLORES.rojo}, hovertemplate: "%{x}…: %{y:.1f} % de riesgo<extra></extra>"}],
+      {yaxis: {title: "% de riesgo", gridcolor: "#EDF0F6"}, xaxis: {title: "pedido"}}];
+    cuerpo = tabla([["Pedido", f => enlacePedido(f.id_pedido)], ["Estado", f => esc(f.estado_cliente)],
+      ["Categoría", f => nombreCat(f.categoria_principal)], ["Compra", f => esc(f.fecha_compra)],
+      ["Prometido", f => esc(f.fecha_prometida)], ["Riesgo", f => `<span class="chip rojo">${num(100 * f.probabilidad)} %</span>`, "n"]], F);
+  } else if (c === "pedido") {
+    const d = F[0];
+    if (!d) cuerpo = `<div class="aviso">No existe un pedido con ese código.</div>`;
+    else {
+      const e = d.entrega || {};
+      kpis = [["Estado del cliente", esc(d.cliente?.estado)], ["Compra", esc(d.fecha_compra)],
+              ["Pagado", "R$ " + num(d.importe_pagado, 2)], ["Estrellas", d.resena?.puntaje ? num(d.resena.puntaje) + " ★" : "sin reseña"]];
+      cuerpo = `<p>Semáforo: ${chipSem(d.semaforo)} · Estado del pedido: <b>${esc(ESTADO_PEDIDO[d.estado_pedido] || d.estado_pedido)}</b> ·
+        Prometido: <b>${esc(e.fecha_prometida || "-")}</b> · Entregado: <b>${esc(e.fecha_entrega || "-")}</b> ·
+        Atraso: <b>${num(e.dias_atraso)} días</b></p>` +
+        "<h3>Artículos</h3>" + tabla([["#", a => a.nro_articulo], ["Categoría", a => nombreCat(a.categoria)],
+          ["Precio", a => "R$ " + num(a.precio, 2), "n"], ["Flete", a => "R$ " + num(a.flete, 2), "n"]], d.articulos || []) +
+        "<h3>Pagos</h3>" + tabla([["#", a => a.nro_pago], ["Tipo", a => esc(PAGO[a.tipo_pago] || String(a.tipo_pago).replace(/_/g, " "))],
+          ["Cuotas", a => a.cuotas, "n"], ["Monto", a => "R$ " + num(a.monto, 2), "n"]], d.pagos || []) +
+        (r.alertas?.length ? "<h3>Alertas de posventa</h3>" + tabla([["Tipo", a => esc(a.tipo.replace(/_/g, " "))],
+          ["Nivel", a => esc(a.nivel)], ["Llamado", a => a.contactado ? "sí" : "no"]], r.alertas) : "");
+    }
+  }
+  $("#resultado").innerHTML = `<div class="cabeza"><div><h2>${titulo}</h2><p>${ayuda}</p></div>
+    <span class="meta">${num(r.ms, 1)} ms · ${r.n} doc.</span></div>` +
+    (kpis ? `<div class="kpis">${kpis.map(k => `<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b></div>`).join("")}</div>` : "") +
+    `<div id="tabla">${cuerpo}</div>` + bloqueConsulta(r);
+  if (graf) grafico(...graf);
+}
+
+async function correr() {
+  const c = actual;
+  if (c === "pedido" && !$("#id").value.trim()) { $("#id").focus(); return; }
+  $("#correr").textContent = "Consultando…";
+  try {
+    const resp = await fetch(`/api/${c}?${parametros()}`);
+    const r = await resp.json();
+    if (!resp.ok) throw new Error(r.error || resp.statusText);
+    pintar(c, r);
+  } catch (e) {
+    $("#resultado").innerHTML = `<div class="cabeza"><div><h2>${INFO[c][0]}</h2></div></div><div class="aviso">${esc(e.message)}</div>`;
+  } finally { $("#correr").textContent = "Consultar en MongoDB"; }
+}
+
+function toast(html) {
+  const t = $("#toast");
+  t.innerHTML = html; t.style.display = "block";
+  clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", 7000);
+}
+
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  if (b.dataset.c) { elegir(b.dataset.c); if (b.dataset.c !== "pedido") correr(); else $("#id").focus(); }
+  else if (b.id === "correr") correr();
+  else if (b.dataset.pedido) { elegir("pedido"); $("#id").value = b.dataset.pedido; correr(); }
+  else if (b.dataset.llamar) {
+    const resp = await fetch("/api/contactar", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({id_pedido: b.dataset.llamar, contactado: b.dataset.valor === "1"})});
+    const r = await resp.json();
+    if (!resp.ok) { toast(`<b>No se pudo guardar:</b> ${esc(r.error)}`); return; }
+    toast(`<b>Guardado en MongoDB</b> · ${r.modificados} documento modificado · ${num(r.ms, 1)} ms<pre>${esc(r.consulta)}</pre>`);
+    correr();
+  }
+});
+$("#min_prob").addEventListener("input", e => $("#ver_prob").textContent = e.target.value);
+$("#id").addEventListener("keydown", e => { if (e.key === "Enter") correr(); });
+
+(async () => {
+  elegir("resumen");
+  try {
+    const o = await (await fetch("/api/opciones")).json();
+    if (o.error) throw new Error(o.error);
+    for (const e of o.estados) $("#estado").insertAdjacentHTML("beforeend", `<option>${esc(e)}</option>`);
+    for (const k of ["desde", "hasta"]) { $("#" + k).min = o.desde; $("#" + k).max = o.hasta; }
+    $("#subtitulo").textContent = `Cada botón le pregunta a MongoDB en este momento · base ${o.base} · ejecución ${o.ejecucion} del ${o.fecha} (UTC)`;
+    $("#pie_datos").textContent = `Datos públicos de Olist (${o.desde} a ${o.hasta})`;
+    // Se puede abrir directo una consulta: /?c=por_estado&estado=RJ
+    const url = new URLSearchParams(location.search);
+    if (INFO[url.get("c")]) elegir(url.get("c"));
+    for (const [k, v] of url) if (k !== "c" && $("#" + k)) $("#" + k).value = v;
+    correr();
+  } catch (e) {
+    $("#subtitulo").textContent = "No se pudo conectar con MongoDB: " + e.message;
+  }
+})();
+</script>
+</body></html>

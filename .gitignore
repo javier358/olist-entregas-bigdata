@@ -20,3 +20,4 @@ venv/
 # Archivos generados pesados
 dashboard/*.html
 !dashboard/README.md
+!dashboard/consultas_en_vivo.html
