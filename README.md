@@ -20,7 +20,7 @@ avisar a atención al cliente qué pedidos tienen riesgo de atrasarse, con los d
 | 3. Transformar | Tablas limpias (plata) y una fila por pedido (oro), en Parquet | `transformar.py` |
 | 4. Riesgo | Modelo de Spark MLlib que estima el riesgo de atraso y semáforo de posventa | `riesgo.py` |
 | 5. Cargar | MongoDB con transacción ACID, reglas de validación e índices | `cargar.py` |
-| 6. Ver | Panel web interactivo desde MongoDB y notebook con RDD, DataFrame y SQL | `dashboard/`, `notebooks/` |
+| 6. Ver | **Puntual**: panel de resumen y consultas en vivo a MongoDB; notebook con RDD, DataFrame y SQL | `dashboard/`, `notebooks/` |
 
 ![Panel de posventa](docs/panel_posventa.png)
 
@@ -29,6 +29,7 @@ avisar a atención al cliente qué pedidos tienen riesgo de atrasarse, con los d
 ```bash
 bash scripts/ejecutar.sh                       # proceso completo (unos 2 minutos)
 python dashboard/construir_panel.py            # genera dashboard/panel_posventa.html
+bash scripts/demo.sh consultas                 # consultas en vivo en http://localhost:8050
 bash scripts/ejecutar_notebook.sh              # vuelve a ejecutar el notebook
 python scripts/prueba_acid.py escribir         # prueba de las propiedades ACID
 bash scripts/probar.sh                         # lo mismo que corre GitHub Actions
@@ -61,3 +62,16 @@ con diario; los datos siguen ahí después de reiniciar MongoDB).
 - Al crear una etiqueta `v*`, otro flujo vuelve a probar, empaqueta el código y publica una Release.
 
 ![Ciclo de vida del dataset](docs/ciclo_vida.png)
+
+## Documentación por tema
+
+Cada integrante documentó su parte de la exposición en su propia rama:
+
+| Tema | Integrante | Documento |
+|---|---|---|
+| Historia, personajes y recorrido AA1-AA4 | James | [docs/historia.md](docs/historia.md) |
+| Framework, librerías y notebook | Jesus | [docs/librerias_y_notebook.md](docs/librerias_y_notebook.md) |
+| Modelo de datos y ACID | José | [docs/modelo_de_datos.md](docs/modelo_de_datos.md) |
+| Arquitectura, ETL y ciclo de vida | Josue | [docs/arquitectura_y_etl.md](docs/arquitectura_y_etl.md) |
+| Innovación, panel y GitHub | Junior | [docs/innovacion_y_panel.md](docs/innovacion_y_panel.md) |
+| Demostración, consultas en vivo y cierre | Javier | [docs/demo.md](docs/demo.md) |
