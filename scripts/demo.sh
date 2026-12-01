@@ -1,6 +1,6 @@
 #!/bin/bash
 # Demostración en clase: muestra conexiones y corre las pruebas, paso a paso.
-#   bash scripts/demo.sh conexiones | proceso | mongo | pruebas | panel | acid-escribir | acid-verificar
+#   bash scripts/demo.sh conexiones | proceso | mongo | pruebas | panel | consultas | acid-escribir | acid-verificar
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 source /opt/certus-bigdata/env.sh
 V=/opt/certus-bigdata/venv-aa4/bin
@@ -39,6 +39,11 @@ case "${1:-conexiones}" in
     titulo "Panel de posventa desde MongoDB"
     $V/python "$REPO/dashboard/construir_panel.py"
     ;;
+  consultas)
+    titulo "Puntual: consultas en vivo a MongoDB (http://localhost:8050)"
+    $V/python "$REPO/dashboard/construir_panel.py"
+    $V/python "$REPO/dashboard/app_consultas.py"
+    ;;
   acid-escribir)
     titulo "ACID: atomicidad, consistencia, aislamiento y escritura para durabilidad"
     $V/python "$REPO/scripts/prueba_acid.py" escribir
@@ -47,5 +52,5 @@ case "${1:-conexiones}" in
     titulo "ACID: durabilidad (después de reiniciar MongoDB)"
     $V/python "$REPO/scripts/prueba_acid.py" verificar
     ;;
-  *) echo "Uso: bash scripts/demo.sh conexiones|proceso|mongo|pruebas|panel|acid-escribir|acid-verificar"; exit 2 ;;
+  *) echo "Uso: bash scripts/demo.sh conexiones|proceso|mongo|pruebas|panel|consultas|acid-escribir|acid-verificar"; exit 2 ;;
 esac
